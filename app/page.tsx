@@ -209,6 +209,7 @@ export default function HomePage() {
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [logoFailed, setLogoFailed] = useState<boolean>(false);
   const [isSuccessBanner, setIsSuccessBanner] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isGeneratedPlan, setIsGeneratedPlan] = useState<boolean>(false);
@@ -322,7 +323,23 @@ export default function HomePage() {
         body: formData,
       });
 
-      const data = await response.json();
+      if (response.status === 413) {
+        throw new Error(
+          "This PDF is larger than the 4.5MB serverless upload limit. Please try a smaller or compressed PDF."
+        );
+      }
+
+      const rawText = await response.text();
+      let data: Partial<AnalyzeResponse> & { error?: string } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error(
+          response.ok
+            ? "Received an invalid response from the server."
+            : `Server returned status ${response.status}. Please try again.`
+        );
+      }
 
       if (!response.ok) {
         throw new Error(
@@ -446,11 +463,23 @@ export default function HomePage() {
       <header className="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe">
         <div className="h-16 px-margin-mobile flex items-center justify-between gap-space-sm">
           <div className="flex items-center gap-space-sm min-w-0">
-            <img
-              alt="Syllabus2Sprint Logo"
-              className="h-8 w-auto object-contain flex-shrink-0"
-              src="https://lh3.googleusercontent.com/aida/ALJJyrB_letqYRUU7TCmyuVC9rjovYM4LLfMnJPxnojTvhOTSOCxLqkL142uEgUrDZ7Ibdw6Ny75fuizUhnshnTiH7X1cMTlcOaQTGea6OcaEMyYp3VFEt6Q4WEXdrjhf_JVr1zQTOnRNRXmvAo5uBVyqjM6nsqqkk3YaQB4L-HrDOn7f_piFKnOLWzcESvy25HRomXJS1oPSIqUuOM6O1WbJhGwRV7OCngWQVE-cCpXq_pUUA"
-            />
+            {logoFailed ? (
+              <div className="h-8 w-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center flex-shrink-0 shadow-sm">
+                <span
+                  className="material-symbols-outlined text-[20px]"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                >
+                  bolt
+                </span>
+              </div>
+            ) : (
+              <img
+                alt="Syllabus2Sprint Logo"
+                className="h-8 w-auto object-contain flex-shrink-0"
+                onError={() => setLogoFailed(true)}
+                src="https://lh3.googleusercontent.com/aida/ALJJyrB_letqYRUU7TCmyuVC9rjovYM4LLfMnJPxnojTvhOTSOCxLqkL142uEgUrDZ7Ibdw6Ny75fuizUhnshnTiH7X1cMTlcOaQTGea6OcaEMyYp3VFEt6Q4WEXdrjhf_JVr1zQTOnRNRXmvAo5uBVyqjM6nsqqkk3YaQB4L-HrDOn7f_piFKnOLWzcESvy25HRomXJS1oPSIqUuOM6O1WbJhGwRV7OCngWQVE-cCpXq_pUUA"
+              />
+            )}
             <div className="flex flex-col min-w-0">
               <div className="flex items-center gap-space-xs">
                 <span className="font-headline-sm text-headline-sm text-primary leading-none truncate">

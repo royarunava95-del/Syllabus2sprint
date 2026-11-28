@@ -2,12 +2,16 @@ import { ApiError, GoogleGenAI, Type } from "@google/genai";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024; // 25MB
 
 const MODEL_FALLBACK_CHAIN = [
-  "gemini-2.5-flash",
-  "gemini-2.0-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-3.7-flash",
+  "gemini-3.5-flash",
   "gemini-4-hydrogen",
 ] as const;
 
@@ -24,6 +28,7 @@ function getErrorStatus(err: unknown): number | undefined {
   }
   if (err instanceof Error) {
     if (/\b503\b/i.test(err.message)) return 503;
+    if (/\b504\b/i.test(err.message)) return 504;
     if (/\b429\b/i.test(err.message)) return 429;
   }
   return undefined;
@@ -31,11 +36,12 @@ function getErrorStatus(err: unknown): number | undefined {
 
 function isRetryableCapacityError(err: unknown): boolean {
   const status = getErrorStatus(err);
-  if (status === 503 || status === 429) {
+  if (status === 503 || status === 504 || status === 429) {
     return true;
   }
   if (err instanceof Error) {
-    return /UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|rate limit|too many requests/i.test(
+    if (err.name === "AbortError") return true;
+    return /UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|high demand|overloaded|rate limit|too many requests|aborted|timed out/i.test(
       err.message
     );
   }
@@ -171,7 +177,7 @@ export async function POST(request: Request) {
     const arrayBuffer = await uploaded.arrayBuffer();
     const base64Data = Buffer.from(arrayBuffer).toString("base64");
 
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 20000 } });
 
     const contents = [
       {
@@ -226,6 +232,9 @@ export async function POST(request: Request) {
           console.warn(
             `Model ${model} failed (status=${status ?? "unknown"}), retrying with ${MODEL_FALLBACK_CHAIN[i + 1]}...`
           );
+          if (status === 429) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
           continue;
         }
         break;
